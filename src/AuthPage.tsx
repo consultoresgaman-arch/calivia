@@ -64,7 +64,9 @@ export default function AuthPage() {
         code: resetCode.trim(),
         newPassword,
       });
-      setFullName(forgotName);
+      // Si recuperó con el correo, no sirve para iniciar sesión (se entra con el
+      // nombre de usuario, que va en el correo del código).
+      setFullName(forgotName.includes('@') ? '' : forgotName);
       setPassword('');
       setForgotMessage(t('passwordUpdated'));
       setMode('signin');
