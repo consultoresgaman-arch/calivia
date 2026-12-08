@@ -22,12 +22,13 @@ const GENERIC_MESSAGE: Record<Lang, string> = {
   pt: 'Se o nome existe e tem um e-mail de recuperação configurado, enviamos um código para ele.',
 };
 
-const EMAIL_COPY: Record<Lang, { subject: string; heading: string; intro: string; footer: string; text: (code: string) => string }> = {
+const EMAIL_COPY: Record<Lang, { subject: string; heading: string; intro: string; footer: string; text: (code: string) => string; userLabel: string }> = {
   es: {
     subject: 'Tu código para recuperar el acceso a Calivia',
     heading: 'Recupera tu acceso',
     intro: 'Usa este código en la app para elegir una contraseña nueva. Vence en 15 minutos.',
     footer: 'Si no pediste este código, puedes ignorar este correo con tranquilidad.',
+    userLabel: 'Tu nombre de usuario para entrar es',
     text: (code) => `Tu código de recuperación es: ${code}\n\nVence en 15 minutos. Si no lo pediste tú, ignora este correo.`,
   },
   en: {
@@ -35,6 +36,7 @@ const EMAIL_COPY: Record<Lang, { subject: string; heading: string; intro: string
     heading: 'Recover your access',
     intro: 'Use this code in the app to choose a new password. It expires in 15 minutes.',
     footer: "If you didn't request this code, you can safely ignore this email.",
+    userLabel: 'Your username to sign in is',
     text: (code) => `Your recovery code is: ${code}\n\nIt expires in 15 minutes. If you didn't request it, ignore this email.`,
   },
   pt: {
@@ -42,12 +44,22 @@ const EMAIL_COPY: Record<Lang, { subject: string; heading: string; intro: string
     heading: 'Recupere seu acesso',
     intro: 'Use este código no app para escolher uma nova senha. Expira em 15 minutos.',
     footer: 'Se você não pediu este código, pode ignorar este e-mail com tranquilidade.',
+    userLabel: 'Seu nome de usuário para entrar é',
     text: (code) => `Seu código de recuperação é: ${code}\n\nExpira em 15 minutos. Se você não pediu, ignore este e-mail.`,
   },
 };
 
-function buildEmail(code: string, lang: Lang): { subject: string; html: string; text: string } {
+function escapeHtml(v: string): string {
+  return v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+}
+
+// Incluye el nombre de usuario: quien pidió el código con su correo puede no
+// recordar con qué nombre entra (el inicio de sesión es por nombre).
+function buildEmail(code: string, lang: Lang, username: string | null): { subject: string; html: string; text: string } {
   const copy = EMAIL_COPY[lang];
+  const userHtml = username
+    ? `<p style="font-size:14px;line-height:1.6;color:#3a3a36;">${copy.userLabel}: <strong>${escapeHtml(username)}</strong></p>`
+    : '';
   const html = `<!DOCTYPE html>
 <html lang="${lang}">
 <body style="margin:0;padding:0;background:#F5F3EE;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
@@ -60,6 +72,7 @@ function buildEmail(code: string, lang: Lang): { subject: string; html: string; 
         </td></tr>
         <tr><td style="padding:8px 32px 24px;">
           <p style="font-size:14px;line-height:1.6;color:#3a3a36;">${copy.intro}</p>
+          ${userHtml}
           <div style="margin:20px 0;padding:16px;background:#F5F3EE;border-radius:12px;text-align:center;">
             <span style="font-size:32px;font-weight:800;letter-spacing:0.1em;color:#1a1d1a;">${code}</span>
           </div>
@@ -70,7 +83,8 @@ function buildEmail(code: string, lang: Lang): { subject: string; html: string; 
   </table>
 </body>
 </html>`;
-  return { subject: copy.subject, html, text: copy.text(code) };
+  const text = copy.text(code) + (username ? `\n\n${copy.userLabel}: ${username}` : '');
+  return { subject: copy.subject, html, text };
 }
 
 Deno.serve(async (req: Request) => {
@@ -120,7 +134,7 @@ Deno.serve(async (req: Request) => {
       return genericResponse();
     }
 
-    const { subject, html, text } = buildEmail(data.code, lang);
+    const { subject, html, text } = buildEmail(data.code, lang, (data as { full_name?: string | null }).full_name ?? null);
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
