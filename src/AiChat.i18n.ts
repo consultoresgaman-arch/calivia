@@ -3,6 +3,8 @@ import type { LanguageCode, Strings } from './lib/i18n';
 // Textos de interfaz (botones, labels, placeholders, mensajes de estado/error).
 const strings: Strings = {
   es: {
+    headBreathe: 'Respirar',
+    headCalm: 'Espacio de Calma',
     voiceLabel: 'Voz de Calivia:',
     voiceSelectAria: 'Seleccionar voz de Calivia',
     searchingVoices: 'Buscando voces…',
@@ -46,6 +48,8 @@ const strings: Strings = {
     chattingWithPersona: 'Otra conversación, otra forma de acompañarte — no recuerda lo que hablaste con las demás.',
   },
   en: {
+    headBreathe: 'Breathe',
+    headCalm: 'Calm Space',
     voiceLabel: "Calivia's voice:",
     voiceSelectAria: "Select Calivia's voice",
     searchingVoices: 'Looking for voices…',
@@ -89,6 +93,8 @@ const strings: Strings = {
     chattingWithPersona: "A separate conversation, a different way to be there for you — it doesn't remember what you talked about with the others.",
   },
   pt: {
+    headBreathe: 'Respirar',
+    headCalm: 'Espaço de Calma',
     voiceLabel: 'Voz da Calivia:',
     voiceSelectAria: 'Selecionar a voz da Calivia',
     searchingVoices: 'Procurando vozes…',

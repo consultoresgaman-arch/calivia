@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Mic, Send, Heart, Volume2, Eye, Smile, HeartHandshake, Flag } from 'lucide-react';
+import { Mic, Send, Heart, Volume2, Eye, Smile, HeartHandshake, Flag, Wind, HeartPulse } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from './lib/supabase';
 import { useAuth } from './lib/auth';
@@ -152,9 +152,11 @@ interface Props {
   maxDaily: number;
   onMessageSent: () => void;
   onOpenSos?: () => void;
+  onToggleCalm?: () => void;
+  calmActive?: boolean;
 }
 
-export default function AiChat({ userId, messagesSent, maxDaily, onMessageSent, onOpenSos }: Props) {
+export default function AiChat({ userId, messagesSent, maxDaily, onMessageSent, onOpenSos, onToggleCalm, calmActive }: Props) {
   const { lang } = useLanguage();
   const t = useT(strings);
   const { profile, refreshProfile } = useAuth();
@@ -926,6 +928,27 @@ export default function AiChat({ userId, messagesSent, maxDaily, onMessageSent, 
           <h2>{mode ? personaLabel(mode, MODE_OPTIONS.find((o) => o.id === mode)!.labelKey) : 'Calivia'}</h2>
           <p>{mode ? t('chattingWithPersona') : SYSTEM_NOTE[lang]}</p>
         </div>
+        {(onOpenSos || onToggleCalm) && (
+          <div className="chat-head-actions">
+            {onToggleCalm && (
+              <button
+                type="button"
+                className={`chat-head-btn ${calmActive ? 'active' : ''}`}
+                onClick={onToggleCalm}
+                aria-pressed={!!calmActive}
+                aria-label={t('headCalm')}
+                title={t('headCalm')}
+              >
+                <HeartPulse size={17} strokeWidth={2} />
+              </button>
+            )}
+            {onOpenSos && (
+              <button type="button" className="chat-head-btn chat-head-breathe" onClick={onOpenSos} title={t('headBreathe')}>
+                <Wind size={16} strokeWidth={2} /><span>{t('headBreathe')}</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {(voicesLoading || voices.length > 0) && (
@@ -1100,6 +1123,18 @@ export default function AiChat({ userId, messagesSent, maxDaily, onMessageSent, 
           display: grid; place-items: center; flex-shrink: 0;
         }
         .chat-head h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--text); }
+        .chat-head-info { flex: 1; min-width: 0; }
+        .chat-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; align-self: flex-start; }
+        .chat-head-btn {
+          display: flex; align-items: center; gap: 5px; height: 34px; min-width: 34px; padding: 0 9px;
+          justify-content: center; border: 1px solid var(--border); border-radius: 999px;
+          background: var(--surface); color: var(--text-soft); font-size: 12.5px; font-weight: 700;
+          cursor: pointer; transition: background 0.15s, color 0.15s, border-color 0.15s;
+        }
+        .chat-head-btn:hover { border-color: var(--primary-200); color: var(--primary-600); }
+        .chat-head-btn.active { background: rgba(112,130,56,0.12); color: var(--primary-600); border-color: var(--primary-200); }
+        .chat-head-breathe { background: var(--secondary); border-color: var(--secondary); color: #fff; padding: 0 12px; }
+        .chat-head-breathe:hover { color: #fff; filter: brightness(1.05); }
         .chat-head p { margin: 2px 0 0; font-size: 12px; color: var(--text-soft); }
 
         .voice-selector-bar {

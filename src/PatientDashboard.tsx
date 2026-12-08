@@ -370,7 +370,7 @@ export default function PatientDashboard({ onExitToHome }: Props) {
         </nav>
       </header>
 
-      <main className="refugio">
+      <main className={`refugio ${section === 'chat' ? 'refugio-chat' : ''}`}>
         {videoUrl && (
           <a className="video-join" href={videoUrl} target="_blank" rel="noopener noreferrer">
             <Video size={18} strokeWidth={2} />
@@ -393,6 +393,8 @@ export default function PatientDashboard({ onExitToHome }: Props) {
               maxDaily={MAX_DAILY_MESSAGES}
               onMessageSent={() => setMessagesSent((n) => n + 1)}
               onOpenSos={() => setSosOpen(true)}
+              onToggleCalm={calmSpace.toggle}
+              calmActive={calmSpace.playing}
             />
           </div>
         )}
@@ -450,6 +452,9 @@ export default function PatientDashboard({ onExitToHome }: Props) {
       <MicroPause />
       <VoiceTaskCommand userId={profile!.id} autoStartTrigger={voiceShortcutTrigger} />
 
+      {/* En el chat estos dos botones viven en la cabecera del chat, para no
+          tapar el cuadro de texto. En las demás secciones siguen abajo. */}
+      {section !== 'chat' && (
       <div className="sos-dock">
         <button className={`calm-fab ${calmSpace.playing ? 'active' : ''}`} onClick={calmSpace.toggle} type="button">
           <HeartPulse size={20} strokeWidth={2} /><span>{t('calmSpace')}</span>
@@ -458,6 +463,7 @@ export default function PatientDashboard({ onExitToHome }: Props) {
           <Wind size={20} strokeWidth={2} /><span>{t('urgentBreath')}</span>
         </button>
       </div>
+      )}
 
       <SosModal
         open={sosOpen}
@@ -533,6 +539,8 @@ export default function PatientDashboard({ onExitToHome }: Props) {
 
 
         .refugio { max-width: 560px; margin: 0 auto; padding: 16px 20px 100px; display: flex; flex-direction: column; gap: 16px; min-height: calc(100vh - 60px); }
+
+        .refugio-chat { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 
         .tabs-bar { max-width: 560px; margin: 0 auto; padding: 0 20px 10px; }
         .section-tabs { display: flex; gap: 6px; background: var(--surface-2); padding: 5px; border-radius: 14px; border: 1px solid var(--border-soft); overflow-x: auto; scrollbar-width: none; }
