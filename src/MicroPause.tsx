@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { useLanguage, useT } from './lib/i18n';
 import strings, { NUDGE_MESSAGES } from './MicroPause.i18n';
+import { useAuth } from './lib/auth';
+import { logBreathing } from './lib/breathingLog';
 
 // Micro-pausas de consciencia: nunca basadas en racha ni en "llevas X días
 // sin entrar" — solo una invitación cálida, ocasional, y fácil de rechazar
@@ -11,6 +13,7 @@ const NUDGE_DELAYS_MS = [18 * 60_000, 30 * 60_000];
 export default function MicroPause() {
   const { lang } = useLanguage();
   const t = useT(strings);
+  const { profile } = useAuth();
   const nudgeMessages = NUDGE_MESSAGES[lang];
   const [visible, setVisible] = useState(false);
   const [breathing, setBreathing] = useState(false);
@@ -38,6 +41,7 @@ export default function MicroPause() {
 
   function startBreathing() {
     setBreathing(true);
+    logBreathing(profile?.id, 'micro_pause', 10);
     window.setTimeout(dismiss, 11000);
   }
 
@@ -64,7 +68,7 @@ export default function MicroPause() {
 
       <style>{`
         .mp-toast {
-          position: fixed; left: 16px; right: 16px; bottom: 88px; z-index: 60;
+          position: fixed; left: 16px; right: 16px; top: max(16px, env(safe-area-inset-top)); z-index: 60;
           max-width: 380px; margin: 0 auto;
           background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
           box-shadow: var(--shadow-lg); padding: 14px 34px 14px 14px;

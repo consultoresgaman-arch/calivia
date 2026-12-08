@@ -11,6 +11,7 @@ import {
 } from './lib/crisisContacts';
 import { useLanguage, useT } from './lib/i18n';
 import strings from './SosModal.i18n';
+import { logBreathing } from './lib/breathingLog';
 
 interface Props {
   open: boolean;
@@ -115,13 +116,41 @@ export default function SosModal({ open, onClose, initialGrounding }: Props) {
     })();
   }, [open, profile]);
 
+  // Uso real de la respiración: segundos guiados, ciclos completos y segundos
+  // de anclaje con vibración. Se guardan al cerrar el modal.
+  const guidedSecsRef = useRef(0);
+  const cyclesRef = useRef(0);
+  const groundingSecsRef = useRef(0);
+  const groundingStartRef = useRef<number | null>(null);
+  const patternRef = useRef<BreathPattern>(pattern);
+  patternRef.current = pattern;
+
+  function flushBreathingLog() {
+    const userId = profile?.id;
+    logBreathing(userId, 'guided', guidedSecsRef.current, { pattern: patternRef.current, cycles: cyclesRef.current });
+    logBreathing(userId, 'grounding', groundingSecsRef.current);
+    guidedSecsRef.current = 0;
+    cyclesRef.current = 0;
+    groundingSecsRef.current = 0;
+  }
+
   useEffect(() => {
     if (!open) {
       stopAmbientAudio();
       setGroundingActive(false);
       stopGroundingVibration();
+      flushBreathingLog();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Cada cambio de `breath` es un segundo del reloj de respiración.
+  useEffect(() => {
+    if (!open || groundingActive || !breathStarted) return;
+    guidedSecsRef.current += 1;
+    if (breath.step === 0 && breath.sec === 0 && breath.cycle > 0) cyclesRef.current += 1;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [breath]);
 
   // Avanza un segundo a la vez: el número del conteo y el cambio de fase salen
   // del mismo reloj, así nunca se desfasan.
@@ -248,12 +277,17 @@ export default function SosModal({ open, onClose, initialGrounding }: Props) {
   }
 
   function startGroundingVibration() {
+    groundingStartRef.current = Date.now();
     setVibrating(true);
     vibrationActiveRef.current = true;
     runHeartbeatCycle();
   }
 
   function stopGroundingVibration() {
+    if (groundingStartRef.current !== null) {
+      groundingSecsRef.current += (Date.now() - groundingStartRef.current) / 1000;
+      groundingStartRef.current = null;
+    }
     setVibrating(false);
     vibrationActiveRef.current = false;
     if (vibrationTimeoutRef.current) {
@@ -262,7 +296,7 @@ export default function SosModal({ open, onClose, initialGrounding }: Props) {
     }
   }
 
-  useEffect(() => () => { stopAmbientAudio(); stopGroundingVibration(); }, []);
+  useEffect(() => () => { stopAmbientAudio(); stopGroundingVibration(); flushBreathingLog(); }, []);
 
   if (!open) return null;
   const countryInfo = country ? CRISIS_LINES[country] : null;
