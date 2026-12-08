@@ -20,6 +20,17 @@ export async function ensureNativeSpeechPermission(): Promise<boolean> {
 // Android corta la escucha solo, al detectar silencio tras hablar — no hace falta manejar
 // nosotros el corte). Lanza un Error con un código corto y estable en el `message` para que
 // el llamador elija el texto de error correcto sin acoplarse a mensajes específicos del plugin.
+// Mensajes del plugin (getErrorText en su lado nativo) que indican que el servicio de
+// reconocimiento estaba ocupado o todavía no soltó el audio. "Didn't understand…" es el
+// texto por defecto del plugin para códigos nuevos de Android 12+ (p. ej. servidor
+// desconectado), que también suelen resolverse al reintentar.
+const TRANSIENT_ERRORS = new Set([
+  'RecognitionService busy',
+  'Client side error',
+  'Audio recording error',
+  "Didn't understand, please try again.",
+]);
+
 export async function listenOnceNative(langTag: string): Promise<string> {
   const { available } = await SpeechRecognition.available();
   if (!available) throw new Error('speech-recognition-unavailable');
@@ -45,6 +56,13 @@ export async function listenOnceNative(langTag: string): Promise<string> {
     if (msg === 'speech-recognition-empty') throw err;
     if (msg === 'No match' || msg === 'No speech input') throw new Error('speech-recognition-empty');
     if (msg === 'Insufficient permissions') throw new Error('speech-recognition-permission-denied');
+    // Fallas pasajeras: el reconocedor anterior (o la voz de Calivia que acaba de terminar)
+    // todavía tiene tomado el micrófono o el servicio. Típico justo después de la respuesta
+    // hablada: no es que la persona haya hablado mal, conviene reintentar en un momento.
+    if (TRANSIENT_ERRORS.has(msg)) throw new Error('speech-recognition-transient');
+    if (msg === 'Network error' || msg === 'Network timeout' || msg === 'error from server') {
+      throw new Error('speech-recognition-network');
+    }
     throw new Error('speech-recognition-failed');
   }
 }

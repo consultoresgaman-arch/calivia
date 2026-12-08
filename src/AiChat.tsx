@@ -156,6 +156,12 @@ interface Props {
   calmActive?: boolean;
 }
 
+// Pausa entre que Calivia termina de hablar y se vuelve a abrir el micrófono, y
+// espera antes de reintentar una escucha que falló por estar el servicio ocupado.
+const VOICE_TURN_GAP_MS = 600;
+const VOICE_RETRY_DELAY_MS = 800;
+const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+
 export default function AiChat({ userId, messagesSent, maxDaily, onMessageSent, onOpenSos, onToggleCalm, calmActive }: Props) {
   const { lang } = useLanguage();
   const t = useT(strings);
@@ -565,30 +571,44 @@ export default function AiChat({ userId, messagesSent, maxDaily, onMessageSent, 
   // sigue activo al terminar, se vuelve a llamar a sí misma — cada llamada
   // recursiva queda detrás de un `await`, así que no acumula stack aunque la
   // conversación dure muchos turnos.
-  async function runVoiceTurn(): Promise<void> {
+  async function runVoiceTurn(isFollowUp = false): Promise<void> {
     if (!voiceModeRef.current) return;
     if (limitReachedRef.current) {
       stopVoiceMode();
       return;
     }
     if (NATIVE) {
-      await runVoiceTurnNative();
+      await runVoiceTurnNative(isFollowUp);
     } else {
       await runVoiceTurnWeb();
     }
     if (voiceModeRef.current) {
-      await runVoiceTurn();
+      // Respiro entre la voz de Calivia y la siguiente escucha: Android tarda un
+      // instante en soltar el audio de la respuesta hablada, y si el micrófono se
+      // abre encima el reconocedor falla con "ocupado".
+      await wait(VOICE_TURN_GAP_MS);
+      await runVoiceTurn(true);
     }
   }
 
   // Build nativa: el SpeechRecognizer real de Android, vía plugin (ver lib/nativeSpeech.ts) —
   // el WebView embebido no tiene motor real detrás de la Web Speech API del navegador (esa sí
   // sirve para pruebas de escritorio en Chrome/Edge, ver runVoiceTurnWeb).
-  async function runVoiceTurnNative(): Promise<void> {
+  async function runVoiceTurnNative(isFollowUp: boolean): Promise<void> {
     setRecording(true);
     let transcript: string | null = null;
     try {
-      transcript = await listenOnceNative(SPEECH_LANG_TAG[lang]);
+      try {
+        transcript = await listenOnceNative(SPEECH_LANG_TAG[lang]);
+      } catch (err) {
+        // Una falla pasajera (servicio ocupado, audio todavía tomado) se reintenta
+        // una vez, después de soltar el reconocedor, antes de molestar a la persona.
+        if (!(err instanceof Error && err.message === 'speech-recognition-transient')) throw err;
+        await stopNativeListening();
+        await wait(VOICE_RETRY_DELAY_MS);
+        if (!voiceModeRef.current) return;
+        transcript = await listenOnceNative(SPEECH_LANG_TAG[lang]);
+      }
     } catch (err) {
       const code = err instanceof Error ? err.message : '';
       if (code === 'speech-recognition-empty') {
@@ -598,6 +618,9 @@ export default function AiChat({ userId, messagesSent, maxDaily, onMessageSent, 
         console.error('[Calivia] runVoiceTurnNative falló:', err);
         if (code === 'speech-recognition-permission-denied') setError(t('errMicPermission'));
         else if (code === 'speech-recognition-unavailable') setError(t('errNoVoiceSupport'));
+        // Ya hubo conversación por voz: no es que no se haya entendido a la persona,
+        // solo se cortó la escucha siguiente. Se pausa el modo voz con un aviso suave.
+        else if (isFollowUp) setError(t('errVoicePaused'));
         else setError(t('errTranscribeFailed'));
         transcript = null;
       }

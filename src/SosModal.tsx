@@ -144,6 +144,25 @@ export default function SosModal({ open, onClose, initialGrounding }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // Mucha gente no cierra el modal: sale con el botón de inicio, cambia de app
+  // o cierra Calivia. Al pasar a segundo plano se guarda lo respirado hasta ese
+  // momento (los contadores vuelven a cero, así que no se cuenta dos veces si
+  // después vuelve y sigue respirando).
+  useEffect(() => {
+    if (!open) return;
+    const onHide = () => {
+      if (document.visibilityState !== 'hidden') return;
+      if (groundingStartRef.current !== null) {
+        groundingSecsRef.current += (Date.now() - groundingStartRef.current) / 1000;
+        groundingStartRef.current = Date.now();
+      }
+      flushBreathingLog();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
   // Cada cambio de `breath` es un segundo del reloj de respiración.
   useEffect(() => {
     if (!open || groundingActive || !breathStarted) return;

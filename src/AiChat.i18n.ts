@@ -3,6 +3,7 @@ import type { LanguageCode, Strings } from './lib/i18n';
 // Textos de interfaz (botones, labels, placeholders, mensajes de estado/error).
 const strings: Strings = {
   es: {
+    errVoicePaused: 'El modo voz se pausó. Toca el micrófono para seguir hablando.',
     headBreathe: 'Respirar',
     headCalm: 'Espacio de Calma',
     voiceLabel: 'Voz de Calivia:',
@@ -48,6 +49,7 @@ const strings: Strings = {
     chattingWithPersona: 'Otra conversación, otra forma de acompañarte — no recuerda lo que hablaste con las demás.',
   },
   en: {
+    errVoicePaused: 'Voice mode paused. Tap the microphone to keep talking.',
     headBreathe: 'Breathe',
     headCalm: 'Calm Space',
     voiceLabel: "Calivia's voice:",
@@ -93,6 +95,7 @@ const strings: Strings = {
     chattingWithPersona: "A separate conversation, a different way to be there for you — it doesn't remember what you talked about with the others.",
   },
   pt: {
+    errVoicePaused: 'O modo voz foi pausado. Toque no microfone para continuar falando.',
     headBreathe: 'Respirar',
     headCalm: 'Espaço de Calma',
     voiceLabel: 'Voz da Calivia:',

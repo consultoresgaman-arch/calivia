@@ -722,11 +722,46 @@ async function extractNameAndOccupation(
   return heuristicExtractName(message, lang);
 }
 
+// Saludos al inicio del mensaje ("hola", "buenas", "buenos días"...). Sirve para
+// que Calivia devuelva el saludo con el nombre de la persona: si ella dice
+// "hola", lo natural es "Hola, Rubén", no un saludo genérico.
+const GREETING_RE: Record<Lang, RegExp> = {
+  es: /^\s*(hola|holi|holis|buenas|buen d[ií]a|buenos d[ií]as|buenas tardes|buenas noches|qu[eé] tal|hey|alo|al[oó])(?=[\s,.!¡?¿]|$)/i,
+  en: /^\s*(hi|hello|hey|good morning|good afternoon|good evening|howdy)(?=[\s,.!¡?¿]|$)/i,
+  pt: /^\s*(oi|ol[aá]|bom dia|boa tarde|boa noite|e a[ií])(?=[\s,.!¡?¿]|$)/i,
+};
+
+// Indicación puntual para ESTE mensaje: cuándo sí o sí usar el nombre.
+function buildNameMomentDirective(
+  name: string,
+  lang: Lang,
+  opts: { greeting: boolean; newSession: boolean; isVoice: boolean },
+): string {
+  if (!opts.greeting && !opts.newSession) return '';
+  const lines: Record<Lang, string> = {
+    es: opts.greeting
+      ? `La persona te acaba de saludar: empieza tu respuesta devolviéndole el saludo con su nombre (por ejemplo "Hola, ${name}…").`
+      : `Es el primer mensaje de esta conversación (o vuelve después de varias horas): incluye su nombre, "${name}", al comienzo de tu respuesta.`,
+    en: opts.greeting
+      ? `The person just greeted you: start your reply by greeting them back with their name (e.g. "Hi, ${name}…").`
+      : `This is the first message of this conversation (or they're back after several hours): include their name, "${name}", at the start of your reply.`,
+    pt: opts.greeting
+      ? `A pessoa acabou de te cumprimentar: comece a resposta devolvendo o cumprimento com o nome dela (por exemplo "Oi, ${name}…").`
+      : `É a primeira mensagem desta conversa (ou ela voltou depois de várias horas): inclua o nome dela, "${name}", no começo da resposta.`,
+  };
+  const voice: Record<Lang, string> = {
+    es: ' Te está hablando por voz: tu respuesta se leerá en voz alta, así que suena cercana y natural.',
+    en: ' They are talking to you by voice: your reply will be read aloud, so sound warm and natural.',
+    pt: ' A pessoa está falando por voz: sua resposta será lida em voz alta, então soe próxima e natural.',
+  };
+  return '\n\n' + lines[lang] + (opts.isVoice ? voice[lang] : '');
+}
+
 function buildPersonalizationContext(name: string, occupation: string | null, lang: Lang): string {
   const lines: Record<Lang, string> = {
-    es: `PERFIL DE LA PERSONA: se llama, o quiere que la llames, "${name}"${occupation ? `, se dedica a ${occupation}` : ''}. Dirígete a ella por ese nombre de forma natural, sin abusar de repetirlo en cada mensaje, y usa el contexto de su ocupación cuando sea relevante para tus reflexiones o ejemplos.`,
-    en: `PERSON'S PROFILE: their name, or what they want to be called, is "${name}"${occupation ? `, they work as ${occupation}` : ''}. Address them by that name naturally, without overusing it in every message, and use their occupation as context when it's relevant to your reflections or examples.`,
-    pt: `PERFIL DA PESSOA: o nome dela, ou como ela quer ser chamada, é "${name}"${occupation ? `, ela trabalha com ${occupation}` : ''}. Dirija-se a ela por esse nome de forma natural, sem repeti-lo em toda mensagem, e use o contexto da ocupação quando for relevante para suas reflexões ou exemplos.`,
+    es: `PERFIL DE LA PERSONA: se llama, o quiere que la llames, "${name}"${occupation ? `, se dedica a ${occupation}` : ''}. Dirígete a ella por ese nombre de forma natural: úsalo al saludar, cuando cuente algo difícil o importante, y de vez en cuando en la conversación (más o menos cada tres o cuatro respuestas), sin ponerlo en todos los mensajes, y usa el contexto de su ocupación cuando sea relevante para tus reflexiones o ejemplos.`,
+    en: `PERSON'S PROFILE: their name, or what they want to be called, is "${name}"${occupation ? `, they work as ${occupation}` : ''}. Address them by that name naturally: use it when greeting, when they share something hard or important, and now and then in the conversation (roughly every three or four replies), without putting it in every message, and use their occupation as context when it's relevant to your reflections or examples.`,
+    pt: `PERFIL DA PESSOA: o nome dela, ou como ela quer ser chamada, é "${name}"${occupation ? `, ela trabalha com ${occupation}` : ''}. Dirija-se a ela por esse nome de forma natural: use-o ao cumprimentar, quando ela contar algo difícil ou importante, e de vez em quando na conversa (mais ou menos a cada três ou quatro respostas), sem colocá-lo em toda mensagem, e use o contexto da ocupação quando for relevante para suas reflexões ou exemplos.`,
   };
   return '\n\n' + lines[lang];
 }
@@ -969,8 +1004,22 @@ Deno.serve(async (req: Request) => {
 
     const convo = (history ?? []).reverse().map((h) => ({ role: h.role as 'user' | 'assistant', content: h.content }));
 
+    // Conversación nueva: Calivia no ha respondido nada en este modo, o su
+    // última respuesta fue hace más de 3 horas — ahí también corresponde
+    // saludar por el nombre. Se mira la última respuesta de Calivia (no el
+    // último mensaje), porque la app ya guardó el mensaje actual antes de
+    // llamar a esta función. `history` ya quedó en orden cronológico arriba.
+    const lastAssistant = [...(history ?? [])].reverse().find((h) => h.role === 'assistant');
+    const lastAssistantAt = lastAssistant ? Date.parse(lastAssistant.created_at) : NaN;
+    const newSession = !lastAssistant
+      || (Number.isFinite(lastAssistantAt) && Date.now() - lastAssistantAt > 3 * 60 * 60 * 1000);
     const personalizationContext = profileRow?.preferred_name
       ? buildPersonalizationContext(profileRow.preferred_name, profileRow.occupation ?? null, lang)
+        + buildNameMomentDirective(profileRow.preferred_name, lang, {
+          greeting: GREETING_RE[lang].test(message),
+          newSession,
+          isVoice,
+        })
       : '';
 
     // Memoria entre sesiones: patrones de varios días, para que Calivia pueda hacer
