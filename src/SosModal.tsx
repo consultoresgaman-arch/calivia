@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { X, Phone, UserPlus, Trash2, Volume2, VolumeX, Vibrate, ArrowLeft } from 'lucide-react';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Haptics } from '@capacitor/haptics';
 import { CRISIS_LINES, localizeCountryLabel, localizeCrisisLine } from './lib/crisis';
 import { useAuth } from './lib/auth';
@@ -12,6 +12,13 @@ import {
 import { useLanguage, useT } from './lib/i18n';
 import strings from './SosModal.i18n';
 import { logBreathing } from './lib/breathingLog';
+import { useHeartbeatSound } from './lib/useHeartbeatSound';
+
+interface GroundingVibrationPlugin {
+  start(): Promise<void>;
+  stop(): Promise<void>;
+}
+const GroundingVibration = registerPlugin<GroundingVibrationPlugin>('GroundingVibration');
 
 interface Props {
   open: boolean;
@@ -86,6 +93,7 @@ export default function SosModal({ open, onClose, initialGrounding }: Props) {
 
   const [groundingActive, setGroundingActive] = useState(false);
   const [vibrating, setVibrating] = useState(false);
+  const heartbeat = useHeartbeatSound();
   const vibrationActiveRef = useRef(false);
   const vibrationTimeoutRef = useRef<number | null>(null);
 
@@ -299,7 +307,15 @@ export default function SosModal({ open, onClose, initialGrounding }: Props) {
     groundingStartRef.current = Date.now();
     setVibrating(true);
     vibrationActiveRef.current = true;
-    runHeartbeatCycle();
+    // Latido que se siente y se escucha a la vez, con el mismo ritmo.
+    heartbeat.start();
+    if (Capacitor.isNativePlatform()) {
+      // Del lado nativo (ver GroundingVibrationPlugin.java); si falla, se usa
+      // el plugin genérico de Haptics como antes.
+      GroundingVibration.start().catch(() => runHeartbeatCycle());
+    } else {
+      runHeartbeatCycle();
+    }
   }
 
   function stopGroundingVibration() {
@@ -309,6 +325,8 @@ export default function SosModal({ open, onClose, initialGrounding }: Props) {
     }
     setVibrating(false);
     vibrationActiveRef.current = false;
+    heartbeat.stop();
+    if (Capacitor.isNativePlatform()) GroundingVibration.stop().catch(() => {});
     if (vibrationTimeoutRef.current) {
       clearTimeout(vibrationTimeoutRef.current);
       vibrationTimeoutRef.current = null;

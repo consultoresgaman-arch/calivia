@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(MicPermissionPlugin.class);
         registerPlugin(InstallSourcePlugin.class);
+        registerPlugin(GroundingVibrationPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
