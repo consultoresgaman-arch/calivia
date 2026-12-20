@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { supabase } from './supabase';
 import { getSessionToken, setSessionToken } from './session';
+import { pingAfterLogin } from './installPing';
 import { callSecureAuth } from './secureAuth';
 import { clearCachedCrisisContacts } from './crisisContacts';
 import { unregisterPushNotifications } from './pushNotifications';
@@ -147,12 +148,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw error;
     setSessionToken(data.session_token);
     applyProfile(rowToProfile(data));
+    pingAfterLogin();
   }
 
   async function signIn(name: string, password: string) {
     const { profile } = await callSecureAuth<{ profile: ProfileRowWithSession }>('login', { name, password });
     setSessionToken(profile.session_token);
     applyProfile(rowToProfile(profile));
+    pingAfterLogin();
   }
 
   async function signOut() {

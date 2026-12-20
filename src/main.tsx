@@ -8,6 +8,7 @@ import { LanguageProvider } from './lib/i18n';
 import ErrorBoundary from './ErrorBoundary';
 import UpdateNotice from './UpdateNotice';
 import InstallPrompt from './InstallPrompt';
+import { startInstallPing } from './lib/installPing';
 import './index.css';
 
 if ('serviceWorker' in navigator && !Capacitor.isNativePlatform()) {
@@ -15,6 +16,8 @@ if ('serviceWorker' in navigator && !Capacitor.isNativePlatform()) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });
 }
+
+startInstallPing();
 
 // Vercel Web Analytics: cuenta visitas a la web sin cookies. Solo en el sitio
 // publicado; la app nativa no tiene esa ruta. El componente toma la ruta única
